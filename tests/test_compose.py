@@ -107,15 +107,31 @@ def test_labels_are_copied_from_seeds(bank, scfg):
 
 
 def test_spans_point_at_the_owner_and_deadline(bank, scfg):
+    checked = 0
     for seed in range(10):
         rows, _ = _meeting(bank, scfg, seed)
         for row in rows:
+            if row["zone"] != "action_item" or not row["importance"]:
+                assert not row["spans"]
+                continue
+
+            # In bank_fixture._sentences, S1 assigns the task to S2. Recover S2
+            # from the other turns, independently of the rendered owner slot.
+            other_speakers = {
+                r["speaker"]
+                for r in rows
+                if r["segment_id"] == row["segment_id"] and r["speaker"] != row["speaker"]
+            }
+            assert len(other_speakers) == 1
+            assert Counter(span["role"] for span in row["spans"]) == {"owner": 1, "deadline": 1}
             for span in row["spans"]:
                 piece = row["sentence_text"][span["start"] : span["end"]]
                 if span["role"] == "owner":
-                    assert piece.startswith("Name")
+                    assert piece in other_speakers
                 else:
                     assert piece in LEXICONS["DATE_REL"]
+            checked += 1
+    assert checked > 0
 
 
 def test_hard_negative_meetings_contain_enough_hard_negatives(bank, scfg):
